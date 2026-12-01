@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F1F3F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0D111C" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Сроки</title>
+<style>
+:root{
+  --bg:#F1F3F8; --card:#FFFFFF; --ink:#131A2E; --mute:#69728A; --line:#DDE1EC;
+  --accent:#3050F0; --on-accent:#FFFFFF; --warm:#C77700; --hot:#D6304A;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0D111C; --card:#171D2D; --ink:#EEF1FA; --mute:#8F98B0; --line:#262E44;
+    --accent:#6C85FF; --on-accent:#0D111C; --warm:#F0A33A; --hot:#FF6B80;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  font-size:16px;line-height:1.35;
+  padding:env(safe-area-inset-top) 0 0;
+  font-variant-numeric:tabular-nums;
+}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+.wrap{max-width:560px;margin:0 auto;padding:0 16px 120px}
+
+header{padding:22px 0 14px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.date{color:var(--mute);font-size:14px}
+h1{margin:2px 0 0;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-.025em}
+#install{display:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600}
+
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--line);border-radius:12px;padding:3px;margin-bottom:14px}
+.seg button{border:0;background:none;padding:9px 0;border-radius:9px;font-weight:600;color:var(--mute)}
+.seg button[aria-selected="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+
+.strip{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 8px;padding:2px 16px 10px;scroll-snap-type:x proximity;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.chip{
+  position:relative;flex:0 0 auto;width:54px;padding:8px 0 9px;border-radius:14px;
+  border:1px solid var(--line);background:var(--card);text-align:center;scroll-snap-align:start;
+}
+.chip .wd{display:block;font-size:12px;color:var(--mute)}
+.chip .dn{display:block;font-size:20px;font-weight:700;margin:1px 0 4px}
+.chip .dots{display:flex;gap:3px;justify-content:center;height:6px}
+.chip .dots i{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.chip .flag{position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--hot)}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.chip[aria-pressed="true"] .wd{color:inherit;opacity:.7}
+.chip[aria-pressed="true"] .dots i{background:var(--bg)}
+.legend{font-size:12px;color:var(--mute);margin:0 0 14px;display:flex;gap:14px;flex-wrap:wrap}
+.legend span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--accent)}
+.legend span.f::before{background:var(--hot)}
+
+h2{font-size:15px;font-weight:700;margin:20px 0 8px;display:flex;justify-content:space-between;align-items:baseline}
+h2 small{font-weight:500;color:var(--mute);font-size:13px}
+h2.late{color:var(--hot)}
+
+.card{
+  --tone:var(--accent);
+  display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;
+  background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px;
+  cursor:pointer;
+}
+.card.warm{--tone:var(--warm)}
+.card.hot,.card.late{--tone:var(--hot)}
+.chk{
+  width:30px;height:30px;border-radius:50%;border:2px solid var(--line);background:none;padding:0;
+  display:grid;place-items:center;color:transparent;
+}
+.chk svg{width:16px;height:16px}
+.card.done .chk{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.card.done .ttl{text-decoration:line-through;color:var(--mute)}
+.card.done{opacity:.7}
+.ttl{font-weight:650;overflow-wrap:anywhere}
+.rng{font-size:13px;color:var(--mute);margin-top:2px}
+.note{font-size:13px;color:var(--mute);margin-top:4px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;background:var(--tone);border-radius:3px}
+.left{text-align:right;min-width:62px}
+.left b{display:block;font-size:28px;line-height:1;font-weight:800;color:var(--tone);letter-spacing:-.02em}
+.left b.word{font-size:17px;line-height:1.15}
+.left span{display:block;font-size:12px;color:var(--mute);margin-top:3px}
+
+.empty{text-align:center;color:var(--mute);padding:36px 12px}
+.empty strong{display:block;color:var(--ink);font-size:17px;margin-bottom:4px}
+
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:26px}
+.tools button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 12px;font-size:14px}
+
+.fab{
+  position:fixed;right:max(16px,calc(50% - 264px));bottom:calc(16px + env(safe-area-inset-bottom));
+  border:0;border-radius:999px;background:var(--accent);color:var(--on-accent);
+  padding:15px 22px;font-weight:700;font-size:16px;box-shadow:0 6px 18px rgba(20,30,90,.28);
+}
+
+dialog{
+  border:0;padding:0;background:var(--card);color:var(--ink);
+  width:100%;max-width:560px;margin:auto auto 0;border-radius:22px 22px 0 0;
+}
+dialog::backdrop{background:rgba(5,8,20,.5)}
+.sheet{padding:20px 16px calc(20px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 14px;font-size:20px;letter-spacing:-.01em}
+label{display:block;font-size:13px;color:var(--mute);margin:12px 0 5px}
+input[type=text],input[type=date],textarea{
+  width:100%;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:12px;min-height:46px;
+}
+textarea{min-height:72px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.presets button{border:1px solid var(--line);background:none;border-radius:999px;padding:6px 12px;font-size:13px}
+.err{color:var(--hot);font-size:14px;margin:10px 0 0;min-height:1.2em}
+.actions{display:flex;gap:10px;margin-top:14px}
+.actions button{flex:1;border-radius:12px;padding:14px;font-weight:700;border:1px solid var(--line);background:none}
+.actions .ok{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.actions .del{flex:0 0 auto;color:var(--hot)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="date" id="dateLabel"></div>
+      <h1 id="summary"></h1>
+    </div>
+    <button id="install" type="button">Установить</button>
+  </header>
+
+  <div class="seg" role="tablist">
+    <button role="tab" id="tabDays" aria-selected="true">По дням</button>
+    <button role="tab" id="tabAll" aria-selected="false">Все задачи</button>
+  </div>
+
+  <div id="dayPart">
+    <div class="strip" id="strip"></div>
+    <p class="legend"><span>сколько задач висит в этот день</span><span class="f">в этот день чей-то срок</span></p>
+  </div>
+
+  <main id="list"></main>
+
+  <div class="tools" id="tools" hidden>
+    <button type="button" id="btnClear">Удалить выполненные</button>
+    <button type="button" id="btnExport">Сохранить копию</button>
+    <button type="button" id="btnImport">Загрузить копию</button>
+    <input type="file" id="file" accept="application/json,.json" hidden>
+  </div>
+</div>
+
+<button class="fab" id="fab" type="button">+ Задача</button>
+
+<dialog id="dlg">
+  <form class="sheet" id="form" method="dialog" novalidate>
+    <h3 id="dlgTitle">Новая задача</h3>
+    <label for="fTitle">Что нужно сделать</label>
+    <input type="text" id="fTitle" autocomplete="off" maxlength="120">
+    <div class="row">
+      <div>
+        <label for="fStart">Начать</label>
+        <input type="date" id="fStart">
+      </div>
+      <div>
+        <label for="fDue">Крайний срок</label>
+        <input type="date" id="fDue">
+      </div>
+    </div>
+    <div class="presets" id="presets">
+      <button type="button" data-d="0">Сегодня</button>
+      <button type="button" data-d="1">Завтра</button>
+      <button type="button" data-d="3">Через 3 дня</button>
+      <button type="button" data-d="7">Через неделю</button>
+      <button type="button" data-d="14">Через 2 недели</button>
+    </div>
+    <label for="fNote">Заметка (необязательно)</label>
+    <textarea id="fNote" maxlength="500"></textarea>
+    <p class="err" id="err" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="del" id="btnDel" hidden>Удалить</button>
+      <button type="button" id="btnCancel">Отмена</button>
+      <button type="submit" class="ok" id="btnSave">Сохранить</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(() => {
+  const KEY = 'sroki.tasks.v1';
+  const DAYS = ['день', 'дня', 'дней'];
+  const $ = id => document.getElementById(id);
+
+  /* ---------- даты ---------- */
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const T = () => iso(new Date());
+  const diff = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
+  const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+  const short = s => parse(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
+  const long = s => {
+    const t = parse(s).toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  };
+  const pl = (n, f) => {
+    n = Math.abs(n); const m = n % 100, k = n % 10;
+    if (m > 10 && m < 20) return f[2];
+    if (k === 1) return f[0];
+    if (k > 1 && k < 5) return f[1];
+    return f[2];
+  };
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /* ---------- данные ---------- */
+  let tasks = [];
+  try { tasks = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { tasks = []; }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(tasks)); } catch (e) {} };
+  let selected = T();
+  let tab = 'days';
+  let editingId = null;
+
+  const byDue = (a, b) => a.deadline.localeCompare(b.deadline) || a.start.localeCompare(b.start);
+  const activeOn = d => tasks.filter(x => !x.done && x.start <= d && x.deadline >= d);
+  const overdue = t => tasks.filter(x => !x.done && x.deadline < t);
+
+  /* ---------- карточка ---------- */
+  const CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3L13 4.5"/></svg>';
+
+  function card(x, ref) {
+    const left = diff(ref, x.deadline);
+    const total = Math.max(diff(x.start, x.deadline), 1);
+    const started = x.start <= ref;
+    const elapsed = started ? Math.min(Math.max(diff(x.start, ref), 0), total) : 0;
+    const pct = left < 0 ? 100 : Math.round(elapsed / total * 100);
+    let tone = '';
+    if (!x.done) tone = left < 0 ? 'late' : left <= 1 ? 'hot' : left <= 3 ? 'warm' : '';
+
+    let big, small, word = '';
+    if (!started) {
+      const n = diff(ref, x.start);
+      big = n === 1 ? 'завтра' : n; word = n === 1 ? 'word' : '';
+      small = n === 1 ? 'старт' : 'до старта, ' + pl(n, DAYS);
+    } else if (left < 0) {
+      big = -left; small = pl(-left, DAYS) + ' просрочки';
+    } else if (left === 0) {
+      big = 'сегодня'; word = 'word'; small = 'крайний срок';
+    } else {
+      big = left; small = pl(left, DAYS) + ' до срока';
+    }
+
+    const range = x.start === x.deadline ? short(x.deadline) : short(x.start) + ' – ' + short(x.deadline);
+    return `<div class="card ${tone} ${x.done ? 'done' : ''}" data-id="${x.id}" role="button" tabindex="0">
+      <button class="chk" type="button" aria-label="${x.done ? 'Вернуть в работу' : 'Отметить выполненной'}">${CHECK}</button>
+      <div>
+        <div class="ttl">${esc(x.title)}</div>
+        <div class="rng">${range}</div>
+        ${x.note ? `<div class="note">${esc(x.note)}</div>` : ''}
+        <div class="bar"><i style="width:${pct}%"></i></div>
+      </div>
+      <div class="left"><b class="${word}">${big}</b><span>${small}</span></div>
+    </div>`;
+  }
+
+  /* ---------- отрисовка ---------- */
+  function renderStrip(t) {
+    let html = '';
+    for (let i = 0; i < 30; i++) {
+      const d = addDays(t, i);
+      const n = activeOn(d).length;
+      const due = tasks.some(x => !x.done && x.deadline === d);
+      const wd = parse(d).toLocaleDateString('ru-RU', { weekday: 'short' });
+      const dots = '<i></i>'.repeat(Math.min(n, 3));
+      html += `<button class="chip" type="button" data-d="${d}" aria-pressed="${d === selected}">
+        ${due ? '<span class="flag"></span>' : ''}
+        <span class="wd">${wd}</span><span class="dn">${parse(d).getDate()}</span>
+        <span class="dots">${dots}</span></button>`;
+    }
+    $('strip').innerHTML = html;
+  }
+
+  function renderDays(t) {
+    renderStrip(t);
+    const act = activeOn(selected).sort(byDue);
+    const late = selected === t ? overdue(t).sort(byDue) : [];
+    let html = '';
+    if (late.length) {
+      html += `<h2 class="late">Просрочено <small>${late.length}</small></h2>` + late.map(x => card(x, t)).join('');
+    }
+    html += `<h2>${selected === t ? 'Сегодня' : long(selected)} <small>${act.length ? act.length + ' ' + pl(act.length, ['задача', 'задачи', 'задач']) : ''}</small></h2>`;
+    if (act.length) {
+      html += act.map(x => card(x, selected)).join('');
+    } else {
+      html += `<div class="empty"><strong>На этот день задач нет</strong>${tasks.length ? 'Выберите другой день или добавьте задачу.' : 'Добавьте первую задачу кнопкой внизу.'}</div>`;
+    }
+    $('list').innerHTML = html;
+  }
+
+  function renderAll(t) {
+    const open = tasks.filter(x => !x.done);
+    const late = open.filter(x => x.deadline < t).sort(byDue);
+    const now = open.filter(x => x.start <= t && x.deadline >= t).sort(byDue);
+    const soon = open.filter(x => x.start > t).sort((a, b) => a.start.localeCompare(b.start) || byDue(a, b));
+    const done = tasks.filter(x => x.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+    const group = (name, arr, cls) => arr.length
+      ? `<h2 class="${cls || ''}">${name} <small>${arr.length}</small></h2>` + arr.map(x => card(x, t)).join('') : '';
+    let html = group('Просрочено', late, 'late') + group('В работе', now) + group('Впереди', soon) + group('Готово', done);
+    if (!tasks.length) html = '<div class="empty"><strong>Пока пусто</strong>Добавьте первую задачу кнопкой внизу.</div>';
+    $('list').innerHTML = html;
+  }
+
+  function render() {
+    const t = T();
+    if (selected < t) selected = t;
+    $('dateLabel').textContent = long(t);
+    const nowCount = activeOn(t).length + overdue(t).length;
+    $('summary').textContent = nowCount
+      ? nowCount + ' ' + pl(nowCount, ['задача', 'задачи', 'задач']) + ' в работе'
+      : 'Свободно';
+    $('tabDays').setAttribute('aria-selected', tab === 'days');
+    $('tabAll').setAttribute('aria-selected', tab === 'all');
+    $('dayPart').hidden = tab !== 'days';
+    $('tools').hidden = tab !== 'all';
+    tab === 'days' ? renderDays(t) : renderAll(t);
+  }
+
+  /* ---------- диалог ---------- */
+  const dlg = $('dlg');
+  function openDlg(id) {
+    editingId = id || null;
+    const x = id ? tasks.find(v => v.id === id) : null;
+    $('dlgTitle').textContent = x ? 'Изменить задачу' : 'Новая задача';
+    $('fTitle').value = x ? x.title : '';
+    $('fStart').value = x ? x.start : T();
+    $('fDue').value = x ? x.deadline : '';
+    $('fNote').value = x ? (x.note || '') : '';
+    $('btnDel').hidden = !x;
+    $('err').textContent = '';
+    dlg.showModal();
+    if (!x) $('fTitle').focus();
+  }
+
+  $('fab').onclick = () => openDlg();
+  $('btnCancel').onclick = () => dlg.close();
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+
+  $('presets').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const base = $('fStart').value && $('fStart').value > T() ? $('fStart').value : T();
+    $('fDue').value = addDays(base, Number(b.dataset.d));
+  });
+
+  $('form').addEventListener('submit', e => {
+    e.preventDefault();
+    const title = $('fTitle').value.trim();
+    const start = $('fStart').value;
+    const due = $('fDue').value;
+    if (!title) return $('err').textContent = 'Напишите, что нужно сделать.';
+    if (!start || !due) return $('err').textContent = 'Укажите дату начала и крайний срок.';
+    if (due < start) return $('err').textContent = 'Срок не может быть раньше начала.';
+    const note = $('fNote').value.trim();
+    if (editingId) {
+      const x = tasks.find(v => v.id === editingId);
+      Object.assign(x, { title, start, deadline: due, note });
+    } else {
+      tasks.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, start, deadline: due, note, done: false });
+    }
+    save(); dlg.close(); render();
+  });
+
+  $('btnDel').onclick = () => {
+    if (!confirm('Удалить эту задачу?')) return;
+    tasks = tasks.filter(v => v.id !== editingId);
+    save(); dlg.close(); render();
+  };
+
+  /* ---------- события ---------- */
+  function toggle(id) {
+    const x = tasks.find(v => v.id === id); if (!x) return;
+    x.done = !x.done; x.doneAt = x.done ? Date.now() : 0;
+    save(); render();
+  }
+  $('list').addEventListener('click', e => {
+    const c = e.target.closest('.card'); if (!c) return;
+    if (e.target.closest('.chk')) toggle(c.dataset.id); else openDlg(c.dataset.id);
+  });
+  $('list').addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('card')) {
+      e.preventDefault(); openDlg(e.target.dataset.id);
+    }
+  });
+  $('strip').addEventListener('click', e => {
+    const c = e.target.closest('.chip'); if (!c) return;
+    selected = c.dataset.d; render();
+    const el = $('strip').querySelector('[aria-pressed="true"]');
+    if (el) el.scrollIntoView({ inline: 'center', block: 'nearest' });
+  });
+  $('tabDays').onclick = () => { tab = 'days'; render(); };
+  $('tabAll').onclick = () => { tab = 'all'; render(); };
+
+  /* ---------- копия данных ---------- */
+  $('btnClear').onclick = () => {
+    const n = tasks.filter(x => x.done).length;
+    if (!n) return alert('Выполненных задач нет.');
+    if (!confirm('Удалить выполненные задачи: ' + n + '?')) return;
+    tasks = tasks.filter(x => !x.done); save(); render();
+  };
+  $('btnExport').onclick = () => {
+    const blob = new Blob([JSON.stringify(tasks, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'sroki-' + T() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('btnImport').onclick = () => $('file').click();
+  $('file').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      if (!Array.isArray(data) || !data.every(x => x && x.id && x.title && x.start && x.deadline)) throw 0;
+      if (!confirm('Заменить текущие задачи (' + tasks.length + ') на ' + data.length + ' из файла?')) return;
+      tasks = data; save(); render();
+    } catch (err) { alert('Не удалось прочитать файл. Нужна копия, сохранённая из этого приложения.'); }
+    e.target.value = '';
+  };
+
+  /* ---------- установка и офлайн ---------- */
+  let deferred = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); deferred = e; $('install').style.display = 'inline-block';
+  });
+  $('install').onclick = async () => {
+    if (!deferred) return;
+    deferred.prompt(); await deferred.userChoice; deferred = null; $('install').style.display = 'none';
+  };
+  window.addEventListener('appinstalled', () => { $('install').style.display = 'none'; });
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+
+  render();
+})();
+</script>
+</body>
+</html>
