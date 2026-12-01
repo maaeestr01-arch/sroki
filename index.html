@@ -478,7 +478,14 @@ input[type=password]{width:100%;border:1px solid var(--line);background:var(--bg
   const saveSync = () => { try { localStorage.setItem(SKEY, JSON.stringify(sync)); } catch (e) {} };
   const syncDlg = $('syncDlg');
   const ghHeaders = () => ({ Authorization: 'Bearer ' + sync.token, Accept: 'application/vnd.github+json' });
-  const ghError = r => (r.status === 401 || r.status === 403) ? 'токен не принят' : 'ошибка ' + r.status;
+  const ghError = async r => {
+    const body = await r.json().catch(() => ({}));
+    const why = body && body.message ? ' — ' + body.message : '';
+    if (r.status === 401) return 'токен неверный или истёк' + why;
+    if (r.status === 403) return 'у токена нет нужных прав, включи Contents: Read and write' + why;
+    if (r.status === 404) return 'токен не видит репозиторий sroki-data. В настройках токена должно быть Repository access → Only select repositories → sroki-data (не «Public repositories»: приватный репозиторий в нём не виден)' + why;
+    return 'ошибка ' + r.status + why;
+  };
   const b64 = s => { const b = new TextEncoder().encode(s); let o = ''; for (let i = 0; i < b.length; i++) o += String.fromCharCode(b[i]); return btoa(o); };
 
   function syncBar(msg, bad) {
@@ -502,7 +509,7 @@ input[type=password]{width:100%;border:1px solid var(--line);background:var(--bg
       let sha = null;
       const cur = await fetch(url, { headers: ghHeaders(), cache: 'no-store' });
       if (cur.ok) sha = (await cur.json()).sha;
-      else if (cur.status !== 404) throw new Error(ghError(cur));
+      else if (cur.status !== 404) throw new Error(await ghError(cur));
       const body = {
         message: 'tasks ' + new Date().toISOString(),
         content: b64(JSON.stringify({ updatedAt: new Date().toISOString(), tasks: tasks }))
@@ -513,7 +520,7 @@ input[type=password]{width:100%;border:1px solid var(--line);background:var(--bg
         headers: Object.assign({ 'Content-Type': 'application/json' }, ghHeaders()),
         body: JSON.stringify(body)
       });
-      if (!put.ok) throw new Error(ghError(put));
+      if (!put.ok) throw new Error(await ghError(put));
       sync.lastPush = Date.now();
       sync.lastTasks = JSON.stringify(tasks);
       saveSync();
@@ -556,7 +563,7 @@ input[type=password]{width:100%;border:1px solid var(--line);background:var(--bg
     sync.token = t;
     try {
       const probe = await fetch(API + '/repos/' + DATA_REPO, { headers: ghHeaders(), cache: 'no-store' });
-      if (!probe.ok) throw new Error(ghError(probe));
+      if (!probe.ok) throw new Error(await ghError(probe));
       sync.lastPush = 0;
       sync.lastTasks = '';
       saveSync();
@@ -567,7 +574,7 @@ input[type=password]{width:100%;border:1px solid var(--line);background:var(--bg
     } catch (e) {
       sync.token = prev;
       saveSync();
-      err.textContent = 'Не получилось: ' + e.message + '. Проверь, что токен даёт доступ репозиторию sroki-data с правом Contents: Read and write.';
+      err.textContent = 'Не получилось: ' + e.message;
     } finally {
       $('syncSave').disabled = false;
     }
