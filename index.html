@@ -123,6 +123,16 @@ textarea{min-height:72px;resize:vertical}
 .presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .presets button{border:1px solid var(--line);background:none;border-radius:999px;padding:6px 12px;font-size:13px}
 .err{color:var(--hot);font-size:14px;margin:10px 0 0;min-height:1.2em}
+.hint{font-size:13px;color:var(--mute);line-height:1.45;margin:10px 0 0}
+.hint b{color:var(--ink);font-weight:650}
+.hint code,.steps code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:1px 5px;overflow-wrap:anywhere}
+.steps{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--mute);line-height:1.5}
+input[type=password]{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:12px;min-height:46px}
+.syncbar{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:13px;color:var(--mute);margin:0 0 14px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.syncbar span{min-width:0;overflow-wrap:anywhere}
+.syncbar button{border:1px solid var(--line);background:none;border-radius:9px;padding:5px 10px;font-size:13px;font-weight:600;color:var(--ink);flex:0 0 auto}
+.syncbar.bad{border-color:var(--hot)}
+.syncbar.bad span{color:var(--hot)}
 .actions{display:flex;gap:10px;margin-top:14px}
 .actions button{flex:1;border-radius:12px;padding:14px;font-weight:700;border:1px solid var(--line);background:none}
 .actions .ok{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
@@ -142,6 +152,11 @@ textarea{min-height:72px;resize:vertical}
   <div class="seg" role="tablist">
     <button role="tab" id="tabDays" aria-selected="true">По дням</button>
     <button role="tab" id="tabAll" aria-selected="false">Все задачи</button>
+  </div>
+
+  <div class="syncbar" id="syncBar">
+    <span id="syncText">Напоминания не настроены</span>
+    <button type="button" id="syncOpen">Настроить</button>
   </div>
 
   <div id="dayPart">
@@ -194,6 +209,24 @@ textarea{min-height:72px;resize:vertical}
   </form>
 </dialog>
 
+<dialog id="syncDlg">
+  <form class="sheet" id="syncForm" method="dialog" novalidate>
+    <h3>Напоминания в Telegram</h3>
+    <p class="hint">Каждый день в <b>09:00 по Москве</b> бот пришлёт сообщение: за 5, 3 и 1 день до крайнего срока и за 3 и 1 день до начала задачи.</p>
+    <label for="fToken">Токен GitHub с доступом к репозиторию <code>sroki-data</code></label>
+    <input type="password" id="fToken" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+    <p class="steps">GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Repository access: только <code>sroki-data</code>. Permissions: Contents → Read and write. Скопируй токен и вставь сюда — он останется только на этом телефоне.</p>
+    <p class="hint">Задачи уходят в приватный репозиторий, публично они не видны.</p>
+    <p class="err" id="syncErr" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="del" id="syncOff" hidden>Отключить</button>
+      <button type="button" id="syncCancel">Отмена</button>
+      <button type="button" class="ok" id="syncSave">Сохранить</button>
+    </div>
+    <p class="hint" id="syncInfo"></p>
+  </form>
+</dialog>
+
 <script>
 (() => {
   const KEY = 'sroki.tasks.v1';
@@ -224,7 +257,7 @@ textarea{min-height:72px;resize:vertical}
   /* ---------- данные ---------- */
   let tasks = [];
   try { tasks = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { tasks = []; }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(tasks)); } catch (e) {} };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(tasks)); } catch (e) {} schedulePush(); };
   let selected = T();
   let tab = 'days';
   let editingId = null;
@@ -432,6 +465,118 @@ textarea{min-height:72px;resize:vertical}
     } catch (err) { alert('Не удалось прочитать файл. Нужна копия, сохранённая из этого приложения.'); }
     e.target.value = '';
   };
+
+  /* ---------- напоминания ---------- */
+  const SKEY = 'sroki.sync.v1';
+  const DATA_REPO = 'maaeestr01-arch/sroki-data';
+  const API = 'https://api.github.com';
+  let sync = { token: '', lastPush: 0, lastTasks: '' };
+  try {
+    const s = JSON.parse(localStorage.getItem(SKEY));
+    if (s && s.token) sync = { token: s.token, lastPush: s.lastPush || 0, lastTasks: s.lastTasks || '' };
+  } catch (e) {}
+  const saveSync = () => { try { localStorage.setItem(SKEY, JSON.stringify(sync)); } catch (e) {} };
+  const syncDlg = $('syncDlg');
+  const ghHeaders = () => ({ Authorization: 'Bearer ' + sync.token, Accept: 'application/vnd.github+json' });
+  const ghError = r => (r.status === 401 || r.status === 403) ? 'токен не принят' : 'ошибка ' + r.status;
+  const b64 = s => { const b = new TextEncoder().encode(s); let o = ''; for (let i = 0; i < b.length; i++) o += String.fromCharCode(b[i]); return btoa(o); };
+
+  function syncBar(msg, bad) {
+    const bar = $('syncBar');
+    bar.classList.toggle('bad', !!bad);
+    $('syncOpen').textContent = sync.token ? 'Изменить' : 'Настроить';
+    if (msg) { $('syncText').textContent = msg; return; }
+    $('syncText').textContent = sync.token
+      ? 'Напоминания включены' + (sync.lastPush ? ' · отправлено в ' + new Date(sync.lastPush).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '')
+      : 'Напоминания не настроены';
+  }
+
+  let pushing = false, pushTimer = null;
+
+  async function pushTasks(manual) {
+    if (!sync.token || pushing) return;
+    pushing = true;
+    if (manual) syncBar('отправляю задачи…');
+    try {
+      const url = API + '/repos/' + DATA_REPO + '/contents/tasks.json';
+      let sha = null;
+      const cur = await fetch(url, { headers: ghHeaders(), cache: 'no-store' });
+      if (cur.ok) sha = (await cur.json()).sha;
+      else if (cur.status !== 404) throw new Error(ghError(cur));
+      const body = {
+        message: 'tasks ' + new Date().toISOString(),
+        content: b64(JSON.stringify({ updatedAt: new Date().toISOString(), tasks: tasks }))
+      };
+      if (sha) body.sha = sha;
+      const put = await fetch(url, {
+        method: 'PUT',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, ghHeaders()),
+        body: JSON.stringify(body)
+      });
+      if (!put.ok) throw new Error(ghError(put));
+      sync.lastPush = Date.now();
+      sync.lastTasks = JSON.stringify(tasks);
+      saveSync();
+      syncBar();
+      return true;
+    } catch (e) {
+      syncBar('не удалось отправить задачи: ' + e.message, true);
+      throw e;
+    } finally {
+      pushing = false;
+    }
+  }
+
+  function schedulePush() {
+    if (!sync.token) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => { pushTasks().catch(() => {}); }, 1500);
+  }
+
+  $('syncOpen').onclick = () => {
+    $('fToken').value = sync.token;
+    $('syncErr').textContent = '';
+    $('syncOff').hidden = !sync.token;
+    $('syncInfo').textContent = sync.lastPush ? 'Последняя отправка: ' + new Date(sync.lastPush).toLocaleString('ru-RU') : '';
+    syncDlg.showModal();
+  };
+  $('syncCancel').onclick = () => syncDlg.close();
+  syncDlg.addEventListener('click', e => { if (e.target === syncDlg) syncDlg.close(); });
+  $('syncOff').onclick = () => {
+    sync = { token: '', lastPush: 0, lastTasks: '' };
+    saveSync(); syncDlg.close(); syncBar();
+  };
+  $('syncSave').onclick = async () => {
+    const t = $('fToken').value.trim();
+    const err = $('syncErr');
+    if (!t) { err.textContent = 'Вставь токен.'; return; }
+    const prev = sync.token;
+    $('syncSave').disabled = true;
+    err.textContent = '';
+    sync.token = t;
+    try {
+      const probe = await fetch(API + '/repos/' + DATA_REPO, { headers: ghHeaders(), cache: 'no-store' });
+      if (!probe.ok) throw new Error(ghError(probe));
+      sync.lastPush = 0;
+      sync.lastTasks = '';
+      saveSync();
+      await pushTasks(true);
+      syncDlg.close();
+      syncBar();
+      alert('Готово. Напоминания включены, задачи отправлены в репозиторий.');
+    } catch (e) {
+      sync.token = prev;
+      saveSync();
+      err.textContent = 'Не получилось: ' + e.message + '. Проверь, что токен даёт доступ репозиторию sroki-data с правом Contents: Read and write.';
+    } finally {
+      $('syncSave').disabled = false;
+    }
+  };
+
+  syncBar();
+  if (sync.token && JSON.stringify(tasks) !== sync.lastTasks) {
+    setTimeout(() => { pushTasks().catch(() => {}); }, 1200);
+  }
 
   /* ---------- установка и офлайн ---------- */
   let deferred = null;
